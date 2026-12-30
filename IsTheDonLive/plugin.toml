@@ -1,0 +1,35 @@
+id = "caleb/theblack-don-live"
+name = "IsTheDonLive"
+version = "1.0.0"
+plugin_api = 48
+author = "caleb"
+license = "MIT"
+icon = "brand-twitch"
+description = "Show whether Twitch channel theblack_don is live. Offline uses a gray profile picture; live uses the color picture with a LIVE banner."
+dependencies = ["python3", "xdg-utils"]
+tags = ["twitch", "bar", "live", "stream"]
+
+[[setting]]
+key = "check_interval_seconds"
+type = "int"
+label_key = "settings.check_interval_seconds.label"
+description_key = "settings.check_interval_seconds.description"
+default = 60
+min = 30
+max = 300
+step = 15
+
+[[setting]]
+key = "notify_when_live"
+type = "bool"
+label_key = "settings.notify_when_live.label"
+description_key = "settings.notify_when_live.description"
+default = false
+
+[[service]]
+id = "checker"
+entry = "service.luau"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
