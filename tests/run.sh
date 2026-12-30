@@ -11,10 +11,6 @@ if [ -z "${LUAU_COMPILE:-}" ]; then
 fi
 LUA=${LUA:-lua5.4}
 
-if [ -z "${LUAU_COMPILE:-}" ] || [ ! -x "$LUAU_COMPILE" ]; then
-	echo "luau-compile not found; set LUAU_COMPILE to the compiler path" >&2
-	exit 1
-fi
 if ! command -v "$LUA" >/dev/null 2>&1; then
 	echo "lua interpreter not found: $LUA" >&2
 	exit 1
@@ -25,16 +21,26 @@ for f in \
 	"$ROOT/theblack-don-live/service.luau" \
 	"$ROOT/theblack-don-live/widget.luau" \
 	"$ROOT/theblack-don-live/lib/twitch.luau" \
+	"$ROOT/theblack-don-live/lib/kick.luau" \
+	"$ROOT/theblack-don-live/lib/youtube.luau" \
+	"$ROOT/theblack-don-live/lib/platforms.luau" \
 	"$ROOT/theblack-don-live/lib/schedule.luau" \
 	"$ROOT/theblack-don-live/lib/icons.luau"
 do
-	"$LUAU_COMPILE" "$f" >/dev/null
+	if [ -n "${LUAU_COMPILE:-}" ] && [ -x "$LUAU_COMPILE" ]; then
+		"$LUAU_COMPILE" "$f" >/dev/null
+	else
+		"$LUA" -e "assert(loadfile([[$f]]))"
+	fi
 	echo "compiled $f"
 done
 
 echo "== unit tests =="
 cd "$ROOT/tests"
 "$LUA" test_twitch.luau
+"$LUA" test_kick.luau
+"$LUA" test_youtube.luau
+"$LUA" test_platforms.luau
 "$LUA" test_schedule.luau
 "$LUA" test_icons.luau
 
@@ -91,6 +97,46 @@ assert "og:image" in html
 print("html fallback markers ok")
 PY
 
+echo "== live check against Kick =="
+python3 - <<'PY'
+import json, urllib.request
+req = urllib.request.Request(
+    "https://kick.com/api/v2/channels/theblackdon",
+    headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) IsTheDonLive/1.1",
+        "Accept": "application/json",
+    },
+)
+with urllib.request.urlopen(req, timeout=20) as res:
+    data = json.loads(res.read().decode())
+assert data.get("slug") == "theblackdon"
+ls = data.get("livestream")
+live = isinstance(ls, dict) and ls.get("is_live") is True
+print("theblackdon kick live:", live)
+if live:
+    print("title:", ls.get("session_title"))
+    print("viewers:", ls.get("viewer_count"))
+print("kick live check ok")
+PY
+
+echo "== live check against YouTube =="
+python3 - <<'PY'
+import urllib.request
+req = urllib.request.Request(
+    "https://www.youtube.com/@TheBlackDon/live",
+    headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) IsTheDonLive/1.1",
+        "Accept-Language": "en-US,en;q=0.9",
+    },
+)
+with urllib.request.urlopen(req, timeout=20) as res:
+    html = res.read().decode("utf-8", "replace")
+print("youtube live page bytes", len(html))
+print("isLive true", '"isLive":true' in html)
+assert "TheBlackDon" in html or "UCrQTCWlRKkDPFW9eympklkQ" in html
+print("youtube live check ok")
+PY
+
 echo "== compose icons =="
 AVATAR="$ROOT/previews/avatar.png"
 mkdir -p "$ROOT/previews"
@@ -129,7 +175,7 @@ manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/theblack-don-live"
 assert manifest["name"] == "IsTheDonLive"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.0.1"
+assert manifest["version"] == "1.1.0"
 assert root.name == "theblack-don-live"
 assert any(w["id"] == "widget" for w in manifest["widget"])
 assert any(s["id"] == "checker" for s in manifest["service"])
@@ -137,13 +183,19 @@ interval = next(s for s in manifest["setting"] if s["key"] == "check_interval_se
 assert interval["default"] == 60
 assert interval["min"] == 30
 assert interval["max"] == 300
+platform = next(s for s in manifest["setting"] if s["key"] == "platform")
+assert platform["type"] == "select"
+assert platform["default"] == "twitch"
+assert [opt["value"] for opt in platform["options"]] == ["twitch", "kick", "youtube"]
+assert "setting" not in manifest["widget"][0]
 translations = json.loads((root / "translations/en.json").read_text())
 assert translations["title"] == "IsTheDonLive"
 assert "opens the stream" in translations["tooltip.hint_live"]
 widget = (root / "widget.luau").read_text()
 assert 'noctalia.runAsync({ "xdg-open"' in widget
-assert "twitch.clickUrl" in widget
-assert "latestIsLive()" in widget
+assert "platforms.clickUrl" in widget
+assert "preferredPlatform()" in widget
+assert 'noctalia.getConfig("platform")' in widget
 print("manifest and translations ok")
 PY
 

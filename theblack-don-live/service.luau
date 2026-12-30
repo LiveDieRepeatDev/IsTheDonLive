@@ -1,14 +1,19 @@
 --!nonstrict
--- Headless checker: poll Twitch for theblack_don, cache the profile picture,
--- and publish live/offline state plus composed bar icons.
+-- Headless checker: poll Twitch, Kick, and YouTube for theblack_don, cache the
+-- profile picture, and publish per-platform live/offline state plus bar icons.
 
 local twitch = require("./lib/twitch.luau")
+local kick = require("./lib/kick.luau")
+local youtube = require("./lib/youtube.luau")
+local platforms = require("./lib/platforms.luau")
 local schedule = require("./lib/schedule.luau")
 local icons = require("./lib/icons.luau")
 
 local STATE_KEY = "don_live"
 local REQUEST_KEY = "don_live_request"
 local TICK_MS = 5000
+local CHECK_TIMEOUT_MS = 35000
+local USER_AGENT = platforms.USER_AGENT
 
 local snapshot = {
 	phase = "idle",
@@ -26,6 +31,11 @@ local snapshot = {
 	liveIcon = nil,
 	avatarPath = nil,
 	source = nil,
+	platforms = {
+		twitch = platforms.emptyStatus("twitch"),
+		kick = platforms.emptyStatus("kick"),
+		youtube = platforms.emptyStatus("youtube"),
+	},
 }
 
 local lastSuccessMs = nil
@@ -38,14 +48,11 @@ local forceNext = false
 local lastRequestNonce = 0
 local lastLive = nil
 local avatarUrlCached = nil
-
-local function dataDir()
-	local dir = noctalia.pluginDataDir()
-	return dir
-end
+local checkGeneration = 0
+local activeCheck = nil
 
 local function dataPath(fileName)
-	local dir = dataDir()
+	local dir = noctalia.pluginDataDir()
 	if dir == nil then
 		return nil
 	end
@@ -72,6 +79,7 @@ local function persist()
 		offlineIcon = snapshot.offlineIcon,
 		liveIcon = snapshot.liveIcon,
 		avatarPath = snapshot.avatarPath,
+		platforms = snapshot.platforms,
 	})
 	if encoded ~= nil then
 		noctalia.writeFile(path, encoded)
@@ -111,37 +119,88 @@ local function localRouteOnline()
 	return false
 end
 
+local function livePlatformNames()
+	local names = {}
+	for _, id in ipairs(platforms.ORDER) do
+		local status = snapshot.platforms[id]
+		if type(status) == "table" and status.live == true then
+			table.insert(names, platforms.label(id))
+		end
+	end
+	return names
+end
+
 local function maybeNotify(live)
 	if noctalia.getConfig("notify_when_live") ~= true then
 		lastLive = live
 		return
 	end
 	if live and lastLive == false then
-		noctalia.notify(noctalia.tr("notify.live.title"), noctalia.tr("notify.live.body"))
+		local names = livePlatformNames()
+		local body = noctalia.tr("notify.live.body")
+		if #names > 0 then
+			body = noctalia.tr("notify.live.body_platforms", { platforms = table.concat(names, ", ") })
+		end
+		noctalia.notify(noctalia.tr("notify.live.title"), body)
 	end
 	lastLive = live
 end
 
-local function applyResult(result)
-	snapshot.live = result.live == true
-	snapshot.title = result.title
-	snapshot.game = result.game
-	snapshot.viewers = result.viewers
-	snapshot.displayName = result.displayName or snapshot.displayName
-	if result.profileImageURL ~= nil and result.profileImageURL ~= "" then
-		snapshot.profileImageURL = result.profileImageURL
+local function summarizePlatforms()
+	local anyLive = false
+	local firstLive = nil
+	local anyOk = false
+	local firstError = nil
+	for _, id in ipairs(platforms.ORDER) do
+		local status = snapshot.platforms[id]
+		if type(status) == "table" then
+			if status.ok == true then
+				anyOk = true
+			elseif firstError == nil and status.error ~= nil then
+				firstError = status.error
+			end
+			if status.live == true then
+				anyLive = true
+				if firstLive == nil then
+					firstLive = status
+				end
+			end
+		end
 	end
-	snapshot.source = result.source
+	snapshot.live = anyLive
+	if firstLive ~= nil then
+		snapshot.title = firstLive.title
+		snapshot.game = firstLive.game
+		snapshot.viewers = firstLive.viewers
+		snapshot.source = firstLive.source
+	else
+		snapshot.title = nil
+		snapshot.game = nil
+		snapshot.viewers = nil
+	end
+	return anyOk, firstError
+end
+
+local function applyPlatforms(results, profileImageURL)
+	snapshot.platforms = results
+	if profileImageURL ~= nil and profileImageURL ~= "" then
+		snapshot.profileImageURL = profileImageURL
+	end
 	snapshot.checkedAtMs = noctalia.nowMs()
 	lastSuccessMs = snapshot.checkedAtMs
 	deferred = false
 	snapshot.online = true
-	setPhase("ready", nil)
-	maybeNotify(snapshot.live)
+	local anyOk, firstError = summarizePlatforms()
+	if anyOk then
+		setPhase("ready", nil)
+		maybeNotify(snapshot.live)
+	else
+		setPhase("error", firstError or "Live check failed")
+	end
 end
 
 local function refreshIcons(thenDone)
-	local dir = dataDir()
+	local dir = noctalia.pluginDataDir()
 	if dir == nil then
 		thenDone(false, "plugin data directory unavailable")
 		return
@@ -206,7 +265,7 @@ local function ensureAvatar(url, thenDone)
 			if noctalia.fileExists(dest) then
 				refreshIcons(thenDone)
 			else
-				thenDone(false, "could not download the Twitch profile picture")
+				thenDone(false, "could not download the profile picture")
 			end
 			return
 		end
@@ -218,10 +277,11 @@ local function ensureAvatar(url, thenDone)
 	end
 end
 
-local function finishWithResult(result)
+local function finishWithPlatforms(results, profileImageURL)
 	checking = false
-	applyResult(result)
-	ensureAvatar(result.profileImageURL or snapshot.profileImageURL, function(ok, err)
+	activeCheck = nil
+	applyPlatforms(results, profileImageURL)
+	ensureAvatar(profileImageURL or snapshot.profileImageURL, function(ok, err)
 		if not ok then
 			noctalia.log("theblack_don icon refresh: " .. tostring(err))
 			if snapshot.offlineIcon == nil then
@@ -232,49 +292,64 @@ local function finishWithResult(result)
 	end)
 end
 
-local function failCheck(err)
-	checking = false
-	if snapshot.online then
-		setPhase("error", err)
-	else
-		deferred = true
-		setPhase("offline", nil)
+local function failedStatus(platform, err)
+	local status = platforms.emptyStatus(platform)
+	status.error = err
+	status.ok = false
+	status.live = false
+	return status
+end
+
+local function responseOk(res)
+	return res ~= nil and res.ok == true and res.status == 200
+end
+
+local function httpRequest(opts, done)
+	local launched = noctalia.http(opts, done)
+	if not launched then
+		done(nil)
 	end
 end
 
-local function fallbackHtml()
-	local launched = noctalia.http({
-		url = twitch.channelPageUrl(),
+local function getPage(url, accept, extraHeaders, done)
+	local headers = {
+		"Accept: " .. accept,
+		"User-Agent: " .. USER_AGENT,
+	}
+	if extraHeaders ~= nil then
+		for _, header in ipairs(extraHeaders) do
+			table.insert(headers, header)
+		end
+	end
+	httpRequest({
+		url = url,
 		method = "GET",
 		follow_redirects = true,
-		headers = {
-			"Accept: text/html",
-			"User-Agent: Mozilla/5.0 (X11; Linux x86_64) IsTheDonLive/1.0",
-		},
-	}, function(res)
-		if res == nil or res.ok ~= true or res.status ~= 200 then
-			failCheck("Twitch live check failed")
-			return
-		end
-		local result, err = twitch.fromHtml(res.body)
-		if result == nil then
-			failCheck(err or "could not parse the Twitch channel page")
-			return
-		end
-		finishWithResult(result)
-	end)
-	if not launched then
-		failCheck("could not start Twitch channel page request")
-	end
+		headers = headers,
+	}, done)
 end
 
-local function runCheck()
-	if checking or composing then
+local function finishParse(done, result, err, fallbackErr)
+	if result == nil then
+		done(nil, err or fallbackErr)
 		return
 	end
-	checking = true
-	setPhase("checking", snapshot.error)
-	local launched = noctalia.http({
+	done(result, nil)
+end
+
+local function checkTwitch(done)
+	local function fallbackHtml()
+		getPage(twitch.CHANNEL_URL, "text/html", nil, function(res)
+			if not responseOk(res) then
+				done(nil, "Twitch live check failed")
+				return
+			end
+			local result, err = twitch.fromHtml(res.body)
+			finishParse(done, result, err, "could not parse the Twitch channel page")
+		end)
+	end
+
+	httpRequest({
 		url = twitch.GQL_URL,
 		method = "POST",
 		follow_redirects = true,
@@ -282,14 +357,14 @@ local function runCheck()
 			"Client-Id: " .. twitch.GQL_CLIENT_ID,
 			"Content-Type: application/json",
 			"Accept: application/json",
+			"User-Agent: " .. USER_AGENT,
 		},
 		body = noctalia.json.encode({ query = twitch.GQL_QUERY }),
 	}, function(res)
-		if res ~= nil and res.ok == true and res.status == 200 then
-			local decoded = noctalia.json.decode(res.body)
-			local result, err = twitch.fromGql(decoded)
+		if responseOk(res) then
+			local result, err = twitch.fromGql(noctalia.json.decode(res.body))
 			if result ~= nil then
-				finishWithResult(result)
+				done(result, nil)
 				return
 			end
 			noctalia.log("theblack_don GQL parse failed: " .. tostring(err) .. "; trying channel page")
@@ -298,10 +373,123 @@ local function runCheck()
 		end
 		fallbackHtml()
 	end)
-	if not launched then
-		noctalia.log("theblack_don GQL request did not start; trying channel page")
-		fallbackHtml()
+end
+
+local function checkKick(done)
+	local function fallbackHtml()
+		getPage(kick.CHANNEL_URL, "text/html", nil, function(res)
+			if not responseOk(res) then
+				done(nil, "Kick live check failed")
+				return
+			end
+			local result, err = kick.fromHtml(res.body)
+			finishParse(done, result, err, "could not parse the Kick channel page")
+		end)
 	end
+
+	getPage(kick.API_URL, "application/json", nil, function(res)
+		if responseOk(res) then
+			local result, err = kick.fromApi(noctalia.json.decode(res.body))
+			if result ~= nil then
+				done(result, nil)
+				return
+			end
+			noctalia.log("theblack_don Kick API parse failed: " .. tostring(err) .. "; trying channel page")
+		else
+			noctalia.log("theblack_don Kick API request failed; trying channel page")
+		end
+		fallbackHtml()
+	end)
+end
+
+local function checkYoutube(done)
+	getPage(youtube.CHANNEL_URL, "text/html", { "Accept-Language: en-US,en;q=0.9" }, function(res)
+		if not responseOk(res) then
+			done(nil, "YouTube live check failed")
+			return
+		end
+		local result, err = youtube.fromHtml(res.body)
+		finishParse(done, result, err, "could not parse the YouTube live page")
+	end)
+end
+
+local function finishActiveCheck(generation)
+	if activeCheck == nil or activeCheck.generation ~= generation then
+		return
+	end
+	if activeCheck.remaining > 0 then
+		return
+	end
+	local results = activeCheck.results
+	local profileImageURL = activeCheck.profileImageURL
+	finishWithPlatforms(results, profileImageURL)
+end
+
+local function expireActiveCheck()
+	if not checking or activeCheck == nil then
+		return
+	end
+	local started = activeCheck.startedMs or 0
+	if (noctalia.nowMs() - started) < CHECK_TIMEOUT_MS then
+		return
+	end
+	noctalia.log("theblack_don live check timed out")
+	for _, id in ipairs(platforms.ORDER) do
+		if activeCheck.results[id] == nil then
+			activeCheck.results[id] = failedStatus(id, "Live check timed out")
+		end
+	end
+	activeCheck.remaining = 0
+	finishActiveCheck(activeCheck.generation)
+end
+
+local function runCheck()
+	if checking or composing then
+		return
+	end
+	checking = true
+	checkGeneration = checkGeneration + 1
+	local generation = checkGeneration
+	activeCheck = {
+		generation = generation,
+		remaining = 3,
+		results = {},
+		profileImageURL = snapshot.profileImageURL,
+		startedMs = noctalia.nowMs(),
+	}
+	setPhase("checking", snapshot.error)
+
+	local function oneDone(platform, result, err)
+		if activeCheck == nil or activeCheck.generation ~= generation then
+			return
+		end
+		if result ~= nil then
+			result.ok = true
+			result.error = nil
+			activeCheck.results[platform] = result
+			if platform == "twitch" and result.profileImageURL ~= nil and result.profileImageURL ~= "" then
+				activeCheck.profileImageURL = result.profileImageURL
+			end
+			if platform == "twitch" and result.displayName ~= nil and result.displayName ~= "" then
+				snapshot.displayName = result.displayName
+			end
+		else
+			activeCheck.results[platform] = failedStatus(platform, err or "Live check failed")
+			noctalia.log("theblack_don " .. platform .. " check failed: " .. tostring(err))
+		end
+		activeCheck.remaining = activeCheck.remaining - 1
+		finishActiveCheck(generation)
+	end
+
+	checkTwitch(function(result, err)
+		oneDone("twitch", result, err)
+	end)
+	checkKick(function(result, err)
+		oneDone("kick", result, err)
+	end)
+	checkYoutube(function(result, err)
+		oneDone("youtube", result, err)
+	end)
 end
 
 local function considerCheck(becameOnline)
@@ -355,14 +543,37 @@ function probeConnectivity()
 		return
 	end
 	probing = true
-	local launched = noctalia.http({ url = "https://www.twitch.tv", method = "GET", follow_redirects = true }, function(res)
-		probing = false
-		setOnline(res ~= nil and res.ok == true)
-	end)
-	if not launched then
-		probing = false
-		setOnline(localRouteOnline() and not shellOffline())
+	local probeUrls = {
+		"https://www.twitch.tv",
+		"https://kick.com",
+		"https://www.youtube.com",
+	}
+	local function probeAt(index)
+		local url = probeUrls[index]
+		if url == nil then
+			probing = false
+			setOnline(false)
+			return
+		end
+		local launched = noctalia.http({
+			url = url,
+			method = "GET",
+			follow_redirects = true,
+			headers = { "User-Agent: " .. USER_AGENT },
+		}, function(res)
+			if res ~= nil and res.ok == true then
+				probing = false
+				setOnline(true)
+				return
+			end
+			probeAt(index + 1)
+		end)
+		if not launched then
+			probing = false
+			setOnline(localRouteOnline() and not shellOffline())
+		end
 	end
+	probeAt(1)
 end
 
 local function handleRequest(value)
@@ -414,6 +625,26 @@ local function loadPersisted()
 	snapshot.offlineIcon = decoded.offlineIcon
 	snapshot.liveIcon = decoded.liveIcon
 	snapshot.avatarPath = decoded.avatarPath
+	if type(decoded.platforms) == "table" then
+		for _, id in ipairs(platforms.ORDER) do
+			if type(decoded.platforms[id]) == "table" then
+				snapshot.platforms[id] = decoded.platforms[id]
+			end
+		end
+	elseif decoded.live ~= nil then
+		-- Older Twitch-only snapshots still light the default platform.
+		snapshot.platforms.twitch = {
+			platform = "twitch",
+			live = decoded.live == true,
+			title = decoded.title,
+			game = decoded.game,
+			viewers = decoded.viewers,
+			watchUrl = twitch.CHANNEL_URL,
+			source = decoded.source,
+			ok = true,
+			error = nil,
+		}
+	end
 	avatarUrlCached = decoded.profileImageURL
 	if decoded.checkedAtMs ~= nil then
 		snapshot.checkedAtMs = decoded.checkedAtMs
@@ -447,6 +678,7 @@ probeConnectivity()
 
 function update()
 	snapshot.intervalSeconds = configuredInterval()
+	expireActiveCheck()
 	probeConnectivity()
 	if snapshot.online then
 		considerCheck(false)

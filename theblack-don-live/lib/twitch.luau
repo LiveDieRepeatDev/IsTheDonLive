@@ -11,20 +11,6 @@ M.GQL_URL = "https://gql.twitch.tv/gql"
 M.GQL_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
 M.GQL_QUERY = 'query { user(login: "theblack_don") { id login displayName profileImageURL(width: 300) stream { id title type viewersCount createdAt game { name } } } }'
 
-function M.channelPageUrl()
-	return M.CHANNEL_URL
-end
-
--- Twitch serves the live stream at the channel URL. A click while live
--- opens that stream; a click while offline opens the same channel page.
-function M.clickUrl(_live)
-	return M.CHANNEL_URL
-end
-
-function M.clickOpensStream(live)
-	return live == true
-end
-
 local function asNumber(value)
 	local n = tonumber(value)
 	if n == nil then
@@ -55,6 +41,7 @@ function M.fromGql(decoded)
 	local live = type(stream) == "table"
 	local result = {
 		ok = true,
+		platform = "twitch",
 		live = live,
 		login = user.login or M.CHANNEL,
 		displayName = user.displayName or user.login or M.CHANNEL,
@@ -63,7 +50,9 @@ function M.fromGql(decoded)
 		game = nil,
 		viewers = nil,
 		startedAt = nil,
+		watchUrl = M.CHANNEL_URL,
 		source = "gql",
+		error = nil,
 	}
 	if live then
 		result.title = stream.title
@@ -106,6 +95,7 @@ function M.fromHtml(html)
 	local title = string.match(html, 'property="og:description"%s+content="([^"]*)"')
 	return {
 		ok = true,
+		platform = "twitch",
 		live = live,
 		login = M.CHANNEL,
 		displayName = M.CHANNEL,
@@ -114,15 +104,10 @@ function M.fromHtml(html)
 		game = nil,
 		viewers = nil,
 		startedAt = nil,
+		watchUrl = M.CHANNEL_URL,
 		source = "html",
+		error = nil,
 	}
-end
-
-function M.iconKind(live)
-	if live == true then
-		return "live"
-	end
-	return "offline"
 end
 
 return M

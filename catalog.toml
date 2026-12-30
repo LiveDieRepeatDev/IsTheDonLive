@@ -4,11 +4,11 @@
 [[plugin]]
 id = "caleb/theblack-don-live"
 name = "IsTheDonLive"
-version = "1.0.1"
+version = "1.1.0"
 author = "caleb"
 license = "MIT"
 icon = "brand-twitch"
-description = "Show whether Twitch channel theblack_don is live. Offline uses a gray profile picture; live uses the color picture with a LIVE banner."
+description = "Show whether TheBlackDon is live on Twitch, Kick, or YouTube. Pick a preferred platform for the bar icon and click target."
 plugin_api = 48
-tags = ["twitch", "bar", "live", "stream"]
+tags = ["twitch", "kick", "youtube", "bar", "live", "stream"]
 dependencies = ["python3", "xdg-utils"]

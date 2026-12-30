@@ -1,6 +1,6 @@
 # IsTheDonLive
 
-IsTheDonLive is a Noctalia plugin that shows whether Twitch channel [theblack_don](https://www.twitch.tv/theblack_don) is live.
+IsTheDonLive is a Noctalia plugin that shows whether TheBlackDon is live on Twitch, Kick, or YouTube.
 
 Requires Noctalia plugin API 48 or newer (Noctalia v5.5.0+).
 
@@ -8,22 +8,23 @@ The product name is **IsTheDonLive**. The plugin folder in this directory is `th
 
 ## What it does
 
-- Checks Twitch on a timer and shows one bar icon.
-- When he is not live, the icon is a grayed-out circular crop of his Twitch profile picture.
-- When he is live, the icon is that profile picture in color, with a Twitch-style red **LIVE** banner.
-- Left click opens `https://www.twitch.tv/theblack_don` in the default browser (`xdg-open`). When the latest status is live, that click opens the stream. When he is offline, the same click opens the channel.
+- Checks [Twitch](https://www.twitch.tv/theblack_don), [Kick](https://kick.com/theblackdon), and [YouTube](https://www.youtube.com/@TheBlackDon/live) on a timer and shows one bar icon.
+- The bar icon follows the preferred platform. When that platform is not live, the icon is a grayed-out circular crop of his profile picture. When it is live, the icon is that picture in color, with a red **LIVE** banner.
+- Left click opens the preferred platform in the default browser (`xdg-open`). When that platform is live, the click opens the stream. When it is offline, the click opens the channel.
 - Right click checks now.
-- Hover shows live/offline status, and the stream title, category, and viewer count while live.
+- Hover shows the preferred platform, live/offline status, stream title, category, and viewer count while live, plus a live/offline line for Twitch, Kick, and YouTube.
+
+The default preferred platform is **Twitch**. Change it in Settings → Plugins, gear on IsTheDonLive.
 
 The default check interval is **60 seconds**. The plugin also checks when the machine comes online and after resume from sleep.
 
-## Live status without Twitch API secrets
+## Live status without API secrets
 
-The plugin does **not** ask for a Twitch client secret, OAuth token, or Helix API key.
+The plugin does **not** ask for a Twitch client secret, Kick token, YouTube API key, or OAuth login.
 
-It asks Twitch's public GraphQL endpoint (`https://gql.twitch.tv/gql`) whether `theblack_don` currently has a live stream, and reads the channel profile picture URL from the same response. That request uses the public Client-ID that twitch.tv itself ships in the browser. It is not a user credential.
-
-If GraphQL fails, the plugin falls back to the public channel page and treats `"isLiveBroadcast":true` as live.
+- Twitch: public GraphQL endpoint (`https://gql.twitch.tv/gql`) with the public Client-ID that twitch.tv itself ships in the browser. If GraphQL fails, the plugin falls back to the public channel page and treats `"isLiveBroadcast":true` as live.
+- Kick: public channel endpoint (`https://kick.com/api/v2/channels/theblackdon`). A livestream object with `is_live` means he is live. If that request fails, the plugin falls back to the public channel page and treats `is_live` or `isLiveBroadcast` as live.
+- YouTube: public live page (`https://www.youtube.com/@TheBlackDon/live`). `"isLive":true` means he is live, and the watch URL comes from that page.
 
 ## Requirements
 
@@ -31,7 +32,7 @@ If GraphQL fails, the plugin falls back to the public channel page and treats `"
 - `python3` on `PATH` (standard library only; used to gray out the profile picture and draw the LIVE banner)
 - `xdg-open` on `PATH` for left click (`xdg-utils` on Arch)
 
-No Twitch developer application is required.
+No Twitch, Kick, or YouTube developer application is required.
 
 ## Install
 
@@ -88,10 +89,12 @@ These keys live under the internal plugin id:
 [plugin_settings."caleb/theblack-don-live"]
 check_interval_seconds = 60
 notify_when_live = false
+platform = "twitch"
 ```
 
 - `check_interval_seconds` — 30 to 300. Default 60.
 - `notify_when_live` — notify when a check finds him live after he was offline. Default off.
+- `platform` — `twitch`, `kick`, or `youtube`. Default `twitch`. The bar icon follows this platform, and left click opens it.
 
 You can also change these under Settings → Plugins, gear on IsTheDonLive.
 

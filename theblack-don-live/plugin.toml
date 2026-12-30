@@ -1,13 +1,13 @@
 id = "caleb/theblack-don-live"
 name = "IsTheDonLive"
-version = "1.0.1"
+version = "1.1.0"
 plugin_api = 48
 author = "caleb"
 license = "MIT"
 icon = "brand-twitch"
-description = "Show whether Twitch channel theblack_don is live. Offline uses a gray profile picture; live uses the color picture with a LIVE banner."
+description = "Show whether TheBlackDon is live on Twitch, Kick, or YouTube. Pick a preferred platform for the bar icon and click target."
 dependencies = ["python3", "xdg-utils"]
-tags = ["twitch", "bar", "live", "stream"]
+tags = ["twitch", "kick", "youtube", "bar", "live", "stream"]
 
 [[setting]]
 key = "check_interval_seconds"
@@ -25,6 +25,18 @@ type = "bool"
 label_key = "settings.notify_when_live.label"
 description_key = "settings.notify_when_live.description"
 default = false
+
+[[setting]]
+key = "platform"
+type = "select"
+label_key = "settings.platform.label"
+description_key = "settings.platform.description"
+default = "twitch"
+options = [
+  { value = "twitch", label_key = "settings.platform.options.twitch" },
+  { value = "kick", label_key = "settings.platform.options.kick" },
+  { value = "youtube", label_key = "settings.platform.options.youtube" },
+]
 
 [[service]]
 id = "checker"
