@@ -226,7 +226,12 @@ assert 'noctalia.runAsync({ "xdg-open"' in hover
 assert "platformButton(\"twitch\")" in hover
 assert "platformButton(\"kick\")" in hover
 assert "platformButton(\"youtube\")" in hover
+assert "justify = \"space_between\"" in hover
+assert "ui.spacer({ flexGrow = 1 })" in hover
+assert "size = 32" in hover
+assert "fontSize = 15" in hover
 assert "viewerCount" in hover
+assert "translateY" in hover
 assert "hover.hint" not in hover
 assert "opacity = live and 1 or 0.45" in hover
 assert "function openTwitch()" in hover

@@ -121,34 +121,34 @@ local function platformButton(id)
 	local selected = preferredPlatform() == id
 	local count = viewerCount(id)
 	local tile = {
-		ui.row({ align = "center", justify = "center", height = 20 }, {
-			ui.glyph({
-				name = platforms.glyph(id),
-				size = 16,
-				color = live and "on_surface" or "on_surface_variant",
-			}),
+		ui.glyph({
+			name = platforms.glyph(id),
+			size = 32,
+			color = live and "on_surface" or "on_surface_variant",
+			translateY = count ~= nil and 9 or 0,
 		}),
 	}
 	if count ~= nil then
-		table.insert(tile, ui.row({ align = "center", justify = "end", height = 12 }, {
-			ui.label({
-				text = count,
-				fontSize = 9,
-				fontWeight = "bold",
-				color = "error",
-				maxLines = 1,
-			}),
+		table.insert(tile, ui.label({
+			text = count,
+			fontSize = 15,
+			fontWeight = "bold",
+			color = "error",
+			maxLines = 1,
+			translateX = 14,
+			translateY = -2,
 		}))
 	end
 	return ui.column({
-		width = 44,
-		height = 38,
-		padding = 3,
+		width = 72,
+		height = 52,
+		padding = 4,
 		gap = 0,
-		radius = 8,
+		radius = 10,
 		fill = selected and "primary_container" or "surface_container",
-		align = "stretch",
+		align = "center",
 		justify = "center",
+		clip = true,
 		opacity = live and 1 or 0.45,
 		tooltip = live and noctalia.tr("hover.watch_on", { platform = label }) or noctalia.tr("hover.offline_on", { platform = label }),
 		onClick = live and ("open" .. label) or nil,
@@ -234,10 +234,18 @@ local function render()
 		end
 	end
 
-	table.insert(children, ui.row({ align = "center", gap = 6 }, {
+	table.insert(children, ui.row({
+		align = "center",
+		justify = "space_between",
+		gap = 0,
+	}, {
+		ui.spacer({ width = 8 }),
 		platformButton("twitch"),
+		ui.spacer({ flexGrow = 1 }),
 		platformButton("kick"),
+		ui.spacer({ flexGrow = 1 }),
 		platformButton("youtube"),
+		ui.spacer({ width = 8 }),
 	}))
 
 	table.insert(children, ui.separator({ spacing = 4, color = "outline_variant" }))
