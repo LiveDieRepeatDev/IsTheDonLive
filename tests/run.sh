@@ -20,9 +20,11 @@ echo "== compile plugin scripts =="
 for f in \
 	"$ROOT/theblack-don-live/service.luau" \
 	"$ROOT/theblack-don-live/widget.luau" \
+	"$ROOT/theblack-don-live/hover.luau" \
 	"$ROOT/theblack-don-live/lib/twitch.luau" \
 	"$ROOT/theblack-don-live/lib/kick.luau" \
 	"$ROOT/theblack-don-live/lib/youtube.luau" \
+	"$ROOT/theblack-don-live/lib/youtube_feed.luau" \
 	"$ROOT/theblack-don-live/lib/platforms.luau" \
 	"$ROOT/theblack-don-live/lib/schedule.luau" \
 	"$ROOT/theblack-don-live/lib/icons.luau"
@@ -40,6 +42,7 @@ cd "$ROOT/tests"
 "$LUA" test_twitch.luau
 "$LUA" test_kick.luau
 "$LUA" test_youtube.luau
+"$LUA" test_youtube_feed.luau
 "$LUA" test_platforms.luau
 "$LUA" test_schedule.luau
 "$LUA" test_icons.luau
@@ -137,6 +140,24 @@ assert "TheBlackDon" in html or "UCrQTCWlRKkDPFW9eympklkQ" in html
 print("youtube live check ok")
 PY
 
+echo "== latest regular YouTube video =="
+python3 - <<'PY'
+import urllib.request
+req = urllib.request.Request(
+    "https://www.youtube.com/@TheBlackDon/videos",
+    headers={
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) IsTheDonLive/1.1",
+        "Accept-Language": "en-US,en;q=0.9",
+    },
+)
+with urllib.request.urlopen(req, timeout=20) as res:
+    html = res.read().decode("utf-8", "replace")
+assert "TheBlackDon" in html or "UCrQTCWlRKkDPFW9eympklkQ" in html
+assert '"lockupViewModel"' in html
+print("youtube videos page bytes", len(html))
+print("youtube videos page ok")
+PY
+
 echo "== compose icons =="
 AVATAR="$ROOT/previews/avatar.png"
 mkdir -p "$ROOT/previews"
@@ -175,10 +196,11 @@ manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/theblack-don-live"
 assert manifest["name"] == "IsTheDonLive"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.1.0"
+assert manifest["version"] == "1.2.0"
 assert root.name == "theblack-don-live"
 assert any(w["id"] == "widget" for w in manifest["widget"])
 assert any(s["id"] == "checker" for s in manifest["service"])
+assert any(p["id"] == "hover" for p in manifest["panel"])
 interval = next(s for s in manifest["setting"] if s["key"] == "check_interval_seconds")
 assert interval["default"] == 60
 assert interval["min"] == 30
@@ -190,12 +212,26 @@ assert [opt["value"] for opt in platform["options"]] == ["twitch", "kick", "yout
 assert "setting" not in manifest["widget"][0]
 translations = json.loads((root / "translations/en.json").read_text())
 assert translations["title"] == "IsTheDonLive"
-assert "opens the stream" in translations["tooltip.hint_live"]
+assert "hover.hint" not in translations
+assert translations["hover.offline_on"] == "{platform} is offline"
 widget = (root / "widget.luau").read_text()
+hover = (root / "hover.luau").read_text()
 assert 'noctalia.runAsync({ "xdg-open"' in widget
 assert "platforms.clickUrl" in widget
 assert "preferredPlatform()" in widget
 assert 'noctalia.getConfig("platform")' in widget
+assert "platforms.ORDER" not in widget
+assert "latestYoutube" in hover
+assert 'noctalia.runAsync({ "xdg-open"' in hover
+assert "platformButton(\"twitch\")" in hover
+assert "platformButton(\"kick\")" in hover
+assert "platformButton(\"youtube\")" in hover
+assert "viewerCount" in hover
+assert "hover.hint" not in hover
+assert "opacity = live and 1 or 0.45" in hover
+assert "function openTwitch()" in hover
+assert "function openKick()" in hover
+assert "function openYouTube()" in hover
 print("manifest and translations ok")
 PY
 

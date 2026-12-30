@@ -1,11 +1,11 @@
 id = "caleb/theblack-don-live"
 name = "IsTheDonLive"
-version = "1.1.0"
+version = "1.2.0"
 plugin_api = 48
 author = "caleb"
 license = "MIT"
 icon = "brand-twitch"
-description = "Show whether TheBlackDon is live on Twitch, Kick, or YouTube. Pick a preferred platform for the bar icon and click target."
+description = "Show whether TheBlackDon is live on Twitch, Kick, or YouTube. Hover for status and the latest YouTube preview."
 dependencies = ["python3", "xdg-utils"]
 tags = ["twitch", "kick", "youtube", "bar", "live", "stream"]
 
@@ -45,3 +45,12 @@ entry = "service.luau"
 [[widget]]
 id = "widget"
 entry = "widget.luau"
+
+[[panel]]
+id = "hover"
+entry = "hover.luau"
+width = 336
+height = "content"
+max_height = 520
+placement = "attached"
+open_near_click = true

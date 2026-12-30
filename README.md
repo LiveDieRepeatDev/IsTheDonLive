@@ -4,6 +4,16 @@ IsTheDonLive is a Noctalia plugin that shows whether TheBlackDon is live on Twit
 
 Requires Noctalia plugin API 48 or newer (Noctalia v5.5.0+).
 
+## Screenshots
+
+Hover card while TheBlackDon is live:
+
+![Hover card with live status, platform logos, viewer counts, and the latest YouTube video](docs/hover.png)
+
+Plugin settings:
+
+![IsTheDonLive settings for check interval, live notifications, and preferred platform](docs/settings.png)
+
 The product name is **IsTheDonLive**. The plugin folder in this directory is `theblack-don-live`. Noctalia identifies the plugin by the internal id `caleb/theblack-don-live`, and it loads the plugin from the folder named after the part of that id following the slash. Config keys and the widget type below must stay exact.
 
 ## What it does
@@ -12,7 +22,7 @@ The product name is **IsTheDonLive**. The plugin folder in this directory is `th
 - The bar icon follows the preferred platform. When that platform is not live, the icon is a grayed-out circular crop of his profile picture. When it is live, the icon is that picture in color, with a red **LIVE** banner.
 - Left click opens the preferred platform in the default browser (`xdg-open`). When that platform is live, the click opens the stream. When it is offline, the click opens the channel.
 - Right click checks now.
-- Hover shows the preferred platform, live/offline status, stream title, category, and viewer count while live, plus a live/offline line for Twitch, Kick, and YouTube.
+- Hover opens a card for the preferred platform: live or offline, and while live the stream title, category, and viewer count. The card has Twitch, Kick, and YouTube logos, each with that platform's viewer count in the bottom-right corner. Click a logo to open that platform's live stream. A logo is disabled while that platform is offline. The card also shows the latest regular YouTube video as a preview, skipping current and past live streams. Click the preview to open that video.
 
 The default preferred platform is **Twitch**. Change it in Settings → Plugins, gear on IsTheDonLive.
 
@@ -20,7 +30,7 @@ The default check interval is **60 seconds**. The plugin also checks when the ma
 
 ## Live status without API secrets
 
-The plugin does **not** ask for a Twitch client secret, Kick token, YouTube API key, or OAuth login.
+The plugin does **not** ask for a Twitch client secret, Kick token, YouTube API key, or OAuth login. The latest-video preview comes from the public YouTube videos page, which lists regular uploads and leaves out live streams.
 
 - Twitch: public GraphQL endpoint (`https://gql.twitch.tv/gql`) with the public Client-ID that twitch.tv itself ships in the browser. If GraphQL fails, the plugin falls back to the public channel page and treats `"isLiveBroadcast":true` as live.
 - Kick: public channel endpoint (`https://kick.com/api/v2/channels/theblackdon`). A livestream object with `is_live` means he is live. If that request fails, the plugin falls back to the public channel page and treats `is_live` or `isLiveBroadcast` as live.

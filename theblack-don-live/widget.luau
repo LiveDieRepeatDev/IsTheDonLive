@@ -1,15 +1,22 @@
 --!nonstrict
 -- Bar widget: gray profile picture when the preferred platform is offline,
 -- color picture with a LIVE banner when that platform is streaming.
--- Left click opens the preferred platform.
+-- Left click opens the preferred platform. Hover opens the preview card.
 
 local icons = require("./lib/icons.luau")
 local platforms = require("./lib/platforms.luau")
 
 local STATE_KEY = "don_live"
 local REQUEST_KEY = "don_live_request"
+local HOVER_KEY = "don_live_hover"
+local PANEL_KEY = "don_live_hover_panel"
+local PANEL_ID = "caleb/theblack-don-live:hover"
+local OPEN_DELAY_MS = 120
 
 local snapshot = noctalia.state.get(STATE_KEY)
+local widgetHovered = false
+local openAtMs = nil
+local opening = false
 
 local function request(action)
 	local prev = noctalia.state.get(REQUEST_KEY)
@@ -26,7 +33,6 @@ local function platformStatus()
 	if snapshot ~= nil and type(snapshot.platforms) == "table" and type(snapshot.platforms[id]) == "table" then
 		return snapshot.platforms[id]
 	end
-	-- Older Twitch-only snapshots still drive the default platform.
 	if id == "twitch" and snapshot ~= nil then
 		return {
 			live = snapshot.live == true,
@@ -41,33 +47,39 @@ local function platformStatus()
 	return platforms.emptyStatus(id)
 end
 
+local function panelOpen()
+	local value = noctalia.state.get(PANEL_KEY)
+	return type(value) == "table" and value.open == true
+end
+
+local function publishHover()
+	noctalia.state.set(HOVER_KEY, { widget = widgetHovered })
+end
+
+local function openHoverCard()
+	if panelOpen() or opening then
+		return
+	end
+	opening = true
+	noctalia.togglePanel(PANEL_ID)
+end
+
+local function maybeOpenHoverCard()
+	if not widgetHovered or openAtMs == nil then
+		return
+	end
+	if noctalia.nowMs() < openAtMs then
+		return
+	end
+	openAtMs = nil
+	openHoverCard()
+end
+
 local function openInBrowser(url)
 	local launched = noctalia.runAsync({ "xdg-open", url })
 	if not launched then
 		noctalia.notifyError(noctalia.tr("title"), noctalia.tr("notify.open_failed"))
 	end
-end
-
-local function statusLabel()
-	if snapshot == nil then
-		return noctalia.tr("status.idle")
-	end
-	local phase = snapshot.phase
-	local status = platformStatus()
-	if phase == "checking" and snapshot.checkedAtMs == nil then
-		return noctalia.tr("status.checking")
-	elseif phase == "offline" then
-		return noctalia.tr("status.offline")
-	elseif status ~= nil and status.ok ~= true and status.error ~= nil then
-		return status.error
-	elseif phase == "error" then
-		return snapshot.error or noctalia.tr("status.error")
-	elseif status ~= nil and status.live == true then
-		return noctalia.tr("status.live")
-	elseif phase == "ready" or snapshot.checkedAtMs ~= nil then
-		return noctalia.tr("status.not_live")
-	end
-	return noctalia.tr("status.idle")
 end
 
 local function render()
@@ -83,65 +95,40 @@ local function render()
 		})
 	end
 
+	local face
 	if path ~= nil then
-		barWidget.setImage(path, true, 24, 24)
-		barWidget.setText("")
+		face = ui.image({
+			path = path,
+			width = 24,
+			height = 24,
+			fit = "cover",
+			radius = 12,
+		})
 	else
-		barWidget.setGlyph(platforms.glyph(platform))
-		if live then
-			barWidget.setGlyphColor("error")
-		else
-			barWidget.setGlyphColor("on_surface_variant")
-		end
-		barWidget.setText("")
+		face = ui.glyph({
+			name = platforms.glyph(platform),
+			size = 16,
+			color = live and "error" or "on_surface_variant",
+		})
 	end
 
-	local rows = {
-		{ key = noctalia.tr("tooltip.platform"), value = platforms.label(platform) },
-		{ key = noctalia.tr("tooltip.channel"), value = platforms.info(platform).channel },
-		{ key = noctalia.tr("tooltip.status"), value = statusLabel() },
-	}
-	if status ~= nil and status.live == true then
-		if status.title ~= nil and status.title ~= "" then
-			table.insert(rows, { key = noctalia.tr("tooltip.title"), value = status.title })
-		end
-		if status.game ~= nil and status.game ~= "" then
-			table.insert(rows, { key = noctalia.tr("tooltip.game"), value = status.game })
-		end
-		if status.viewers ~= nil then
-			table.insert(rows, { key = noctalia.tr("tooltip.viewers"), value = tostring(status.viewers) })
-		end
-	end
-	if snapshot ~= nil and type(snapshot.platforms) == "table" then
-		for _, id in ipairs(platforms.ORDER) do
-			local other = snapshot.platforms[id]
-			local label = noctalia.tr("status.not_live")
-			if type(other) == "table" and other.live == true then
-				label = noctalia.tr("status.live")
-			elseif type(other) == "table" and other.ok ~= true and other.error ~= nil then
-				label = noctalia.tr("status.error")
-			end
-			table.insert(rows, { key = platforms.label(id), value = label })
-		end
-	end
-	if snapshot ~= nil and snapshot.checkedAtMs ~= nil then
-		table.insert(rows, {
-			key = noctalia.tr("tooltip.checked"),
-			value = noctalia.formatTime("{:%Y-%m-%d %H:%M}", math.floor(snapshot.checkedAtMs / 1000)),
-		})
-	end
-	if snapshot ~= nil and snapshot.intervalSeconds ~= nil then
-		table.insert(rows, {
-			key = noctalia.tr("tooltip.interval"),
-			value = noctalia.tr("tooltip.interval_seconds", { seconds = snapshot.intervalSeconds }),
-		})
-	end
-	if live then
-		table.insert(rows, { key = "", value = noctalia.tr("tooltip.hint_live") })
+	local container = barWidget.isVertical() and ui.column or ui.row
+	barWidget.render(container({
+		align = "center",
+		justify = "center",
+		onHover = "onIconHover",
+	}, { face }))
+	barWidget.clearTooltip()
+end
+
+function onIconHover(state, _key)
+	widgetHovered = state == "true"
+	publishHover()
+	if widgetHovered then
+		openAtMs = noctalia.nowMs() + OPEN_DELAY_MS
 	else
-		table.insert(rows, { key = "", value = noctalia.tr("tooltip.hint") })
+		openAtMs = nil
 	end
-	barWidget.setTooltip(rows)
 end
 
 noctalia.state.watch(STATE_KEY, function(value)
@@ -151,8 +138,16 @@ noctalia.state.watch(STATE_KEY, function(value)
 	end
 end)
 
+noctalia.state.watch(PANEL_KEY, function(value)
+	if type(value) == "table" and value.open == true then
+		opening = false
+	elseif type(value) == "table" and value.open ~= true then
+		opening = false
+	end
+end)
+
 function update()
-	render()
+	maybeOpenHoverCard()
 end
 
 function onClick()
@@ -168,5 +163,6 @@ function onConfigChanged()
 	render()
 end
 
-noctalia.setUpdateInterval(1000)
+noctalia.setUpdateInterval(150)
+publishHover()
 render()

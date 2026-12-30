@@ -5,6 +5,7 @@
 local twitch = require("./lib/twitch.luau")
 local kick = require("./lib/kick.luau")
 local youtube = require("./lib/youtube.luau")
+local youtubeFeed = require("./lib/youtube_feed.luau")
 local platforms = require("./lib/platforms.luau")
 local schedule = require("./lib/schedule.luau")
 local icons = require("./lib/icons.luau")
@@ -36,6 +37,7 @@ local snapshot = {
 		kick = platforms.emptyStatus("kick"),
 		youtube = platforms.emptyStatus("youtube"),
 	},
+	latestYoutube = nil,
 }
 
 local lastSuccessMs = nil
@@ -50,6 +52,8 @@ local lastLive = nil
 local avatarUrlCached = nil
 local checkGeneration = 0
 local activeCheck = nil
+local latestBusy = false
+local lastLatestMs = nil
 
 local function dataPath(fileName)
 	local dir = noctalia.pluginDataDir()
@@ -80,6 +84,7 @@ local function persist()
 		liveIcon = snapshot.liveIcon,
 		avatarPath = snapshot.avatarPath,
 		platforms = snapshot.platforms,
+		latestYoutube = snapshot.latestYoutube,
 	})
 	if encoded ~= nil then
 		noctalia.writeFile(path, encoded)
@@ -413,6 +418,67 @@ local function checkYoutube(done)
 	end)
 end
 
+local function publishLatest(video)
+	snapshot.latestYoutube = video
+	publish()
+end
+
+local function cacheThumbnail(video)
+	local fileName = youtubeFeed.thumbnailFile(video.videoId)
+	local dest = fileName and dataPath(fileName) or nil
+	if dest ~= nil and noctalia.fileExists(dest) then
+		video.thumbnailPath = dest
+		publishLatest(video)
+		return
+	end
+	if dest == nil or type(video.thumbnailUrl) ~= "string" or video.thumbnailUrl == "" then
+		publishLatest(video)
+		return
+	end
+	local launched = noctalia.download(video.thumbnailUrl, dest, function(ok)
+		if ok then
+			video.thumbnailPath = dest
+		else
+			noctalia.log("theblack_don youtube thumbnail download failed")
+		end
+		publishLatest(video)
+	end)
+	if not launched then
+		publishLatest(video)
+	end
+end
+
+local function refreshLatest()
+	if latestBusy or not snapshot.online then
+		return
+	end
+	local intervalMs = schedule.intervalMs(snapshot.intervalSeconds)
+	if lastLatestMs ~= nil and (noctalia.nowMs() - lastLatestMs) < intervalMs then
+		return
+	end
+	latestBusy = true
+	getPage(youtubeFeed.VIDEOS_URL, "text/html", { "Accept-Language: en-US,en;q=0.9" }, function(res)
+		latestBusy = false
+		if not responseOk(res) then
+			noctalia.log("theblack_don youtube videos page failed")
+			return
+		end
+		local video, err = youtubeFeed.fromVideosHtml(res.body)
+		if video == nil then
+			noctalia.log("theblack_don youtube videos parse failed: " .. tostring(err))
+			return
+		end
+		lastLatestMs = noctalia.nowMs()
+		local previous = snapshot.latestYoutube
+		if type(previous) == "table" and previous.videoId == video.videoId and type(previous.thumbnailPath) == "string" then
+			video.thumbnailPath = previous.thumbnailPath
+			publishLatest(video)
+			return
+		end
+		cacheThumbnail(video)
+	end)
+end
+
 local function finishActiveCheck(generation)
 	if activeCheck == nil or activeCheck.generation ~= generation then
 		return
@@ -458,6 +524,7 @@ local function runCheck()
 		startedMs = noctalia.nowMs(),
 	}
 	setPhase("checking", snapshot.error)
+	refreshLatest()
 
 	local function oneDone(platform, result, err)
 		if activeCheck == nil or activeCheck.generation ~= generation then
@@ -520,6 +587,9 @@ local function setOnline(online)
 	local becameOnline = online and not lastOnline
 	lastOnline = online
 	snapshot.online = online
+	if online then
+		refreshLatest()
+	end
 	if not online then
 		deferred = true
 		if not checking then
@@ -625,6 +695,13 @@ local function loadPersisted()
 	snapshot.offlineIcon = decoded.offlineIcon
 	snapshot.liveIcon = decoded.liveIcon
 	snapshot.avatarPath = decoded.avatarPath
+	if type(decoded.latestYoutube) == "table" and type(decoded.latestYoutube.videoId) == "string" then
+		snapshot.latestYoutube = decoded.latestYoutube
+		local thumb = decoded.latestYoutube.thumbnailPath
+		if type(thumb) == "string" and thumb ~= "" and not noctalia.fileExists(thumb) then
+			snapshot.latestYoutube.thumbnailPath = nil
+		end
+	end
 	if type(decoded.platforms) == "table" then
 		for _, id in ipairs(platforms.ORDER) do
 			if type(decoded.platforms[id]) == "table" then
@@ -696,6 +773,7 @@ function onResume()
 	lastOnline = false
 	forceNext = true
 	probeConnectivity()
+	refreshLatest()
 end
 
 function onIpc(event, _payload)
