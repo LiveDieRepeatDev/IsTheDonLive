@@ -4,7 +4,7 @@ IsTheDonLive is a Noctalia plugin that shows whether Twitch channel [theblack_do
 
 Requires Noctalia plugin API 48 or newer (Noctalia v5.5.0+).
 
-The product name is **IsTheDonLive**. The plugin folder in this directory is `IsTheDonLive`. Noctalia identifies the plugin by the internal id `caleb/theblack-don-live`. Config keys and the widget type below must stay exact.
+The product name is **IsTheDonLive**. The plugin folder in this directory is `theblack-don-live`. Noctalia identifies the plugin by the internal id `caleb/theblack-don-live`, and it loads the plugin from the folder named after the part of that id following the slash. Config keys and the widget type below must stay exact.
 
 ## What it does
 
@@ -35,16 +35,25 @@ No Twitch developer application is required.
 
 ## Install
 
-Clone this repository, then copy the plugin folder into Noctalia's local plugin directory:
+Add this repository as a git source, then enable the plugin:
+
+```sh
+noctalia msg plugins source add isthedonlive git https://github.com/calebwarta-dev/IsTheDonLive.git
+noctalia msg plugins enable caleb/theblack-don-live
+```
+
+On Noctalia KWE, use `noctalia-kwe` in place of `noctalia`.
+
+You can also clone the repository and copy the plugin folder into Noctalia's local plugin directory. The destination folder name must stay `theblack-don-live`:
 
 ```sh
 git clone https://github.com/calebwarta-dev/IsTheDonLive.git
 cd IsTheDonLive
 mkdir -p ~/.local/share/noctalia/plugins
-cp -a IsTheDonLive ~/.local/share/noctalia/plugins/IsTheDonLive
+cp -a theblack-don-live ~/.local/share/noctalia/plugins/theblack-don-live
 ```
 
-If you already have a checkout, run the `mkdir` and `cp` commands from the repository root, which contains the `IsTheDonLive/` plugin folder.
+If you already have a checkout, run the `mkdir` and `cp` commands from the repository root, which contains the `theblack-don-live/` plugin folder.
 
 If `XDG_DATA_HOME` is set, use `$XDG_DATA_HOME/noctalia/plugins/` instead.
 
@@ -62,7 +71,7 @@ type = "caleb/theblack-don-live:widget"
 end = ["don-live"]
 ```
 
-You can also point Noctalia at this checkout. The path must be the directory that contains the `IsTheDonLive` plugin folder:
+You can also point Noctalia at this checkout. The path must be the repository root, which contains the `theblack-don-live` plugin folder:
 
 ```sh
 noctalia msg plugins source add isthedonlive path /absolute/path/to/IsTheDonLive

@@ -22,11 +22,11 @@ fi
 
 echo "== compile plugin scripts =="
 for f in \
-	"$ROOT/IsTheDonLive/service.luau" \
-	"$ROOT/IsTheDonLive/widget.luau" \
-	"$ROOT/IsTheDonLive/lib/twitch.luau" \
-	"$ROOT/IsTheDonLive/lib/schedule.luau" \
-	"$ROOT/IsTheDonLive/lib/icons.luau"
+	"$ROOT/theblack-don-live/service.luau" \
+	"$ROOT/theblack-don-live/widget.luau" \
+	"$ROOT/theblack-don-live/lib/twitch.luau" \
+	"$ROOT/theblack-don-live/lib/schedule.luau" \
+	"$ROOT/theblack-don-live/lib/icons.luau"
 do
 	"$LUAU_COMPILE" "$f" >/dev/null
 	echo "compiled $f"
@@ -114,7 +114,7 @@ path = pathlib.Path("$AVATAR")
 urllib.request.urlretrieve(url, path)
 print("saved", path, "from", url)
 PY
-python3 "$ROOT/IsTheDonLive/compose.py" \
+python3 "$ROOT/theblack-don-live/compose.py" \
 	--src "$AVATAR" \
 	--offline "$ROOT/previews/icon-offline.png" \
 	--live "$ROOT/previews/icon-live.png" \
@@ -124,12 +124,13 @@ python3 "$ROOT/tests/test_compose.py" "$AVATAR" "$ROOT/previews/icon-offline.png
 echo "== manifest =="
 python3 - <<PY
 import tomllib, pathlib, json
-root = pathlib.Path("$ROOT/IsTheDonLive")
+root = pathlib.Path("$ROOT/theblack-don-live")
 manifest = tomllib.loads((root / "plugin.toml").read_text())
 assert manifest["id"] == "caleb/theblack-don-live"
 assert manifest["name"] == "IsTheDonLive"
 assert manifest["plugin_api"] == 48
-assert manifest["version"] == "1.0.0"
+assert manifest["version"] == "1.0.1"
+assert root.name == "theblack-don-live"
 assert any(w["id"] == "widget" for w in manifest["widget"])
 assert any(s["id"] == "checker" for s in manifest["service"])
 interval = next(s for s in manifest["setting"] if s["key"] == "check_interval_seconds")

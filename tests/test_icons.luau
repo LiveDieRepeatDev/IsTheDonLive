@@ -1,6 +1,6 @@
 --!nonstrict
 
-package.path = "../IsTheDonLive/lib/?.luau;" .. package.path
+package.path = "../theblack-don-live/lib/?.luau;" .. package.path
 local icons = require("icons")
 
 local function assertEq(actual, expected, label)

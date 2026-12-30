@@ -1,6 +1,6 @@
 id = "caleb/theblack-don-live"
 name = "IsTheDonLive"
-version = "1.0.0"
+version = "1.0.1"
 plugin_api = 48
 author = "caleb"
 license = "MIT"

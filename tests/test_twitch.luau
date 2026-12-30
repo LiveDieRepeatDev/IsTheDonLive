@@ -1,6 +1,6 @@
 --!nonstrict
 
-package.path = "../IsTheDonLive/lib/?.luau;" .. package.path
+package.path = "../theblack-don-live/lib/?.luau;" .. package.path
 local twitch = require("twitch")
 
 local function assertEq(actual, expected, label)

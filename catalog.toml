@@ -1,0 +1,14 @@
+# Index of plugins in this source. Noctalia git sources read this file to list
+# plugins; the per-plugin plugin.toml stays authoritative on enable.
+
+[[plugin]]
+id = "caleb/theblack-don-live"
+name = "IsTheDonLive"
+version = "1.0.1"
+author = "caleb"
+license = "MIT"
+icon = "brand-twitch"
+description = "Show whether Twitch channel theblack_don is live. Offline uses a gray profile picture; live uses the color picture with a LIVE banner."
+plugin_api = 48
+tags = ["twitch", "bar", "live", "stream"]
+dependencies = ["python3", "xdg-utils"]
