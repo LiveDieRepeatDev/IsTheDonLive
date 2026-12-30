@@ -15,6 +15,16 @@ function M.channelPageUrl()
 	return M.CHANNEL_URL
 end
 
+-- Twitch serves the live stream at the channel URL. A click while live
+-- opens that stream; a click while offline opens the same channel page.
+function M.clickUrl(_live)
+	return M.CHANNEL_URL
+end
+
+function M.clickOpensStream(live)
+	return live == true
+end
+
 local function asNumber(value)
 	local n = tonumber(value)
 	if n == nil then

@@ -1,6 +1,7 @@
 --!nonstrict
 -- Bar widget: gray profile picture when offline, color picture with a LIVE
--- banner when theblack_don is streaming. Left click opens the channel.
+-- banner when theblack_don is streaming. Left click opens the channel;
+-- while live, that click opens the stream in the default browser.
 
 local icons = require("./lib/icons.luau")
 local twitch = require("./lib/twitch.luau")
@@ -16,8 +17,12 @@ local function request(action)
 	noctalia.state.set(REQUEST_KEY, { nonce = nonce, action = action })
 end
 
-local function openChannel()
-	local launched = noctalia.runAsync({ "xdg-open", twitch.CHANNEL_URL })
+local function latestIsLive()
+	return snapshot ~= nil and snapshot.live == true
+end
+
+local function openInBrowser(url)
+	local launched = noctalia.runAsync({ "xdg-open", url })
 	if not launched then
 		noctalia.notifyError(noctalia.tr("title"), noctalia.tr("notify.open_failed"))
 	end
@@ -93,7 +98,11 @@ local function render()
 			value = noctalia.tr("tooltip.interval_seconds", { seconds = snapshot.intervalSeconds }),
 		})
 	end
-	table.insert(rows, { key = "", value = noctalia.tr("tooltip.hint") })
+	if latestIsLive() then
+		table.insert(rows, { key = "", value = noctalia.tr("tooltip.hint_live") })
+	else
+		table.insert(rows, { key = "", value = noctalia.tr("tooltip.hint") })
+	end
 	barWidget.setTooltip(rows)
 end
 
@@ -109,7 +118,10 @@ function update()
 end
 
 function onClick()
-	openChannel()
+	local live = latestIsLive()
+	-- Live: open https://www.twitch.tv/theblack_don in the default browser.
+	-- Offline or unknown: open the same channel URL.
+	openInBrowser(twitch.clickUrl(live))
 end
 
 function onRightClick()

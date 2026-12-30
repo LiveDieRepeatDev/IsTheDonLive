@@ -138,6 +138,11 @@ assert interval["min"] == 30
 assert interval["max"] == 300
 translations = json.loads((root / "translations/en.json").read_text())
 assert translations["title"] == "IsTheDonLive"
+assert "opens the stream" in translations["tooltip.hint_live"]
+widget = (root / "widget.luau").read_text()
+assert 'noctalia.runAsync({ "xdg-open"' in widget
+assert "twitch.clickUrl" in widget
+assert "latestIsLive()" in widget
 print("manifest and translations ok")
 PY
 

@@ -32,6 +32,8 @@ assertEq(live.title, "hello", "live title")
 assertEq(live.game, "Just Chatting", "live game")
 assertEq(live.viewers, 12, "live viewers")
 assertEq(twitch.iconKind(live.live), "live", "live icon")
+assertEq(twitch.clickUrl(true), "https://www.twitch.tv/theblack_don", "live click url")
+assertEq(twitch.clickOpensStream(true), true, "live click opens stream")
 
 local offline = twitch.fromGql({
 	data = {
@@ -45,6 +47,8 @@ local offline = twitch.fromGql({
 })
 assertEq(offline.live, false, "offline flag")
 assertEq(twitch.iconKind(offline.live), "offline", "offline icon")
+assertEq(twitch.clickUrl(false), "https://www.twitch.tv/theblack_don", "offline click url")
+assertEq(twitch.clickOpensStream(false), false, "offline click opens channel")
 
 local missing, missingErr = twitch.fromGql({ data = { user = nil } })
 assertEq(missing, nil, "missing user")

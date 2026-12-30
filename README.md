@@ -11,7 +11,7 @@ The product name is **IsTheDonLive**. The plugin folder in this directory is `Is
 - Checks Twitch on a timer and shows one bar icon.
 - When he is not live, the icon is a grayed-out circular crop of his Twitch profile picture.
 - When he is live, the icon is that profile picture in color, with a Twitch-style red **LIVE** banner.
-- Left click opens `https://www.twitch.tv/theblack_don`.
+- Left click opens `https://www.twitch.tv/theblack_don` in the default browser (`xdg-open`). When the latest status is live, that click opens the stream. When he is offline, the same click opens the channel.
 - Right click checks now.
 - Hover shows live/offline status, and the stream title, category, and viewer count while live.
 
